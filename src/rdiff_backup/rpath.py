@@ -146,9 +146,11 @@ class RORPath:
             or not generics.compare_inode
             or not generics.preserve_hardlinks
         )
+        # Either we completely ignore hard links or we don't but we cater for changing device IDs
         if ignore_hardlink_ids:
             ignored_keys.add("inode")
-        if ignore_hardlink_ids or not generics.compare_device:
+            ignored_keys.add("devloc")
+        elif not generics.compare_device:
             ignored_keys.add("devloc")
         # self specific additions
         if not self.isreg():
