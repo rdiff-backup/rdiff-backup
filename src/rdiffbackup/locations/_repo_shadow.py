@@ -36,6 +36,7 @@ from rdiff_backup import (
     C,
     hash,
     iterfile,
+    librsync,
     Rdiff,
     robust,
     rorpiter,
@@ -51,6 +52,39 @@ from rdiffbackup.locations.map import hardlinks as map_hardlinks
 from rdiffbackup.locations.map import longnames as map_longnames
 from rdiffbackup.singletons import consts, fstats, generics, log, specifics, sstats
 from rdiffbackup.utils import convert, locking, quoting, simpleps
+
+
+class _DeltaSizeLoggingFile:
+    """
+    File-like proxy around a delta stream that accounts the number of
+    bytes actually read through it once the stream is closed, into the
+    restore-wide totals kept by the owning RepoShadow class.
+
+    The restore side closes the wrapped delta as soon as it has read it
+    to the end (see rdiff_backup.librsync.LikeFile._add_to_inbuf), so
+    this fires exactly once per restored file, whether the read happens
+    locally or over a remote connection.
+
+    A single file's delta is not logged on its own: a tree restore can
+    touch hundreds of thousands of files, and a log line per file can
+    overflow a non-blocking pipe reading the process' output (see
+    RepoShadow.finish_loop for the aggregate summary logged instead).
+    """
+
+    def __init__(self, fileobj, shadow_cls):
+        self._fileobj = fileobj
+        self._shadow_cls = shadow_cls
+        self._count = 0
+
+    def read(self, *args):
+        data = self._fileobj.read(*args)
+        self._count += len(data)
+        return data
+
+    def close(self):
+        self._shadow_cls._delta_restore_file_count += 1
+        self._shadow_cls._delta_restore_byte_count += self._count
+        return self._fileobj.close()
 
 # ### COPIED FROM BACKUP ####
 
@@ -75,6 +109,12 @@ class RepoShadow(location.LocationShadow):
 
     # keep the lock file open until the lock can be released
     _lockfd = None
+
+    # aggregate, across the whole restore loop, of the rsync delta restores
+    # done by _DeltaSizeLoggingFile, logged as a single summary by
+    # finish_loop instead of one line per restored file
+    _delta_restore_file_count = 0
+    _delta_restore_byte_count = 0
 
     _configs = {
         "chars_to_quote": {"type": bytes},
@@ -729,6 +769,8 @@ class RepoShadow(location.LocationShadow):
         """
         cls._initialize_restore(restore_to_time)
         cls._initialize_rf_cache(cls._ref_path, cls._ref_inc)
+        cls._delta_restore_file_count = 0
+        cls._delta_restore_byte_count = 0
 
     # @API(RepoShadow.finish_loop, 201)
     @classmethod
@@ -737,6 +779,15 @@ class RepoShadow(location.LocationShadow):
         Run anything remaining on _CachedRF object
         """
         cls.rf_cache.close()
+        if cls._delta_restore_file_count:
+            log.Log(
+                "Restored {fc} file(s) using rsync deltas totaling {sz} "
+                "byte(s)".format(
+                    fc=cls._delta_restore_file_count,
+                    sz=cls._delta_restore_byte_count,
+                ),
+                log.NOTE,
+            )
 
     # @API(RepoShadow.get_mirror_time, 201)
     @classmethod
@@ -987,7 +1038,25 @@ class RepoShadow(location.LocationShadow):
         elif mir_rorp.isreg():
             expanded_index = cls.mirror_base.index + mir_rorp.index
             file_fp = cls.rf_cache.get_fp(expanded_index, mir_rorp)
-            mir_rorp.setfile(hash.FileWrapper(file_fp))
+            if target_rorp and target_rorp.isreg():
+                # the target already has a regular file here, with a
+                # signature attached by WriteDirShadow.get_sigs_select:
+                # send a delta instead of a full copy of the mirror file
+                #
+                # a local target_rorp is a real RPath, whose own open()
+                # re-reads the real file from disk instead of returning
+                # the attached signature; RORPath.open() always returns
+                # the attached file, whether the restore is local or
+                # remote, so it is called explicitly here
+                delta = librsync.DeltaFile(
+                    rpath.RORPath.open(target_rorp, "rb"),
+                    hash.FileWrapper(file_fp),
+                )
+                mir_rorp.setfile(_DeltaSizeLoggingFile(delta, cls))
+                mir_rorp.set_attached_filetype("diff")
+                return mir_rorp
+            else:
+                mir_rorp.setfile(hash.FileWrapper(file_fp))
         mir_rorp.set_attached_filetype("snapshot")
         return mir_rorp
 

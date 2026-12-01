@@ -29,6 +29,7 @@ import sys
 from rdiff_backup import (
     hash,
     iterfile,
+    librsync,
     Rdiff,
     robust,
     rorpiter,
@@ -363,11 +364,19 @@ class WriteDirShadow(location.LocationShadow):
     def get_sigs_select(cls):
         """
         Return selector previously set with set_select
+
+        Each existing regular file is given its own rsync signature, so
+        the repository side can send a delta instead of resending the
+        whole file when only metadata differs from what is recorded.
         """
         if cls._select:
-            return cls._select.get_select_iter()
+            select_iter = cls._select.get_select_iter()
         else:
-            return selection.Select(cls._base_dir).get_select_iter()
+            select_iter = selection.Select(cls._base_dir).get_select_iter()
+        for rorp in select_iter:
+            if rorp.isreg():
+                rorp.setfile(Rdiff.get_signature(rorp))
+            yield rorp
 
     # @API(WriteDirShadow.apply, 201)
     @classmethod

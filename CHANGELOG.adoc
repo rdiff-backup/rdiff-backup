@@ -42,15 +42,20 @@ The prefixes are to be understood as follows, in roughly decreasing order of imp
        version; this might make packaging slightly easier
 * NEW: Python module versions are saved as part of zip file for Windows 
        using pip freeze, closes #957
-* NEW: rdiff-backup uses metadata like the checksum to validate the 
+* NEW: rdiff-backup uses metadata like the checksum to validate the
        need for a regression, greatly improving speed of regression.
-* NEW: tox_smoke.ini for smoke tests with less dependencies, especially 
+* NEW: restore sends an rsync delta instead of a full file copy when
+       the target already has a file of the same type, instead of
+       resending the whole file on every restore onto the same target
+* NEW: tox_smoke.ini for smoke tests with less dependencies, especially
        without coverage, avoiding to write in root-protected paths, closes #949
 
 === Authors
 
 * Eric L
+* Guillaume Hervier
 * Patrik Dufresne
+* Thomas Gambier
 
 
 == New in v2.4.0 (never released)
