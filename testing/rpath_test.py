@@ -14,7 +14,7 @@ from testutils import commontest as comtst
 from testutils import fileset
 
 from rdiff_backup import rpath
-from rdiffbackup.singletons import consts, specifics
+from rdiffbackup.singletons import consts, generics, specifics
 from rdiffbackup.utils import pickle
 
 TEST_BASE_DIR, _, _ = comtst.init_test_dirs(__file__)
@@ -106,6 +106,20 @@ class RORPEquality(RPathTest):
         for a, b in testpairs:
             self.assertFalse(a == b)
             self.assertFalse(b == a)
+
+    def test_compare_device(self):
+        """Test a hard-linked file's device number can be ignored, not its inode"""
+        self.mirror_rp.data["nlink"] = 2
+        other_device = self._get_source_rorp(devloc=self.mirror_rp.getdevloc() + 1)
+        other_inode = self._get_source_rorp(
+            devloc=self.mirror_rp.getdevloc() + 1, inode=self.mirror_rp.getinode() + 1
+        )
+        self.assertFalse(other_device == self.mirror_rp)
+        with unittest.mock.patch.object(generics, "compare_device", False):
+            self.assertTrue(other_device == self.mirror_rp)
+            self.assertTrue(self.mirror_rp == other_device)
+            self.assertFalse(other_inode == self.mirror_rp)
+            self.assertFalse(self.mirror_rp == other_inode)
 
 
 @pytest.mark.oldtestfiles
@@ -402,18 +416,21 @@ class FilenameOps(RPathTest):
     )
     def testGetnums(self):
         """Test getting file numbers"""
-        if os.path.exists(b"/dev/sda"):
-            devnums = rpath.RPath(self.lc, b"/dev/sda", ()).getdevnums()
-            self.assertEqual(devnums, ("b", 8, 0))
-        else:
-            devnums = rpath.RPath(self.lc, b"/dev/nvme0n1", ()).getdevnums()
-            self.assertEqual(devnums, ("b", 259, 0))
-        if os.path.exists(b"/dev/null"):
-            devnums = rpath.RPath(self.lc, b"/dev/null", ()).getdevnums()
-            self.assertEqual(devnums, ("c", 1, 3))
-        else:
-            devnums = rpath.RPath(self.lc, b"/dev/zero", ()).getdevnums()
-            self.assertEqual(devnums, ("c", 1, 5))
+
+        def check_devnums(devname, devtype):
+            """Helper function to compare device type and minor/major numbers"""
+            if os.path.exists(devname):
+                devnums = rpath.RPath(self.lc, devname, ()).getdevnums()
+                rdev = os.stat(devname).st_rdev
+                self.assertEqual(devnums, (devtype, os.major(rdev), os.minor(rdev)))
+                return True
+            else:
+                return False
+
+        if not check_devnums(b"/dev/sda", "b"):
+            check_devnums(b"/dev/nvme0n1", "b")
+        if not check_devnums(b"/dev/null", "c"):
+            check_devnums(b"/dev/zero", "c")
 
 
 class FileIO(RPathTest):
