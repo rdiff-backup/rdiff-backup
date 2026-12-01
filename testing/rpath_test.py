@@ -416,18 +416,21 @@ class FilenameOps(RPathTest):
     )
     def testGetnums(self):
         """Test getting file numbers"""
-        if os.path.exists(b"/dev/sda"):
-            devnums = rpath.RPath(self.lc, b"/dev/sda", ()).getdevnums()
-            self.assertEqual(devnums, ("b", 8, 0))
-        else:
-            devnums = rpath.RPath(self.lc, b"/dev/nvme0n1", ()).getdevnums()
-            self.assertEqual(devnums, ("b", 259, 0))
-        if os.path.exists(b"/dev/null"):
-            devnums = rpath.RPath(self.lc, b"/dev/null", ()).getdevnums()
-            self.assertEqual(devnums, ("c", 1, 3))
-        else:
-            devnums = rpath.RPath(self.lc, b"/dev/zero", ()).getdevnums()
-            self.assertEqual(devnums, ("c", 1, 5))
+
+        def check_devnums(devname, devtype):
+            """Helper function to compare device type and minor/major numbers"""
+            if os.path.exists(devname):
+                devnums = rpath.RPath(self.lc, devname, ()).getdevnums()
+                rdev = os.stat(devname).st_rdev
+                self.assertEqual(devnums, (devtype, os.major(rdev), os.minor(rdev)))
+                return True
+            else:
+                return False
+
+        if not check_devnums(b"/dev/sda", "b"):
+            check_devnums(b"/dev/nvme0n1", "b")
+        if not check_devnums(b"/dev/null", "c"):
+            check_devnums(b"/dev/zero", "c")
 
 
 class FileIO(RPathTest):
