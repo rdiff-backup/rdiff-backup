@@ -149,6 +149,54 @@ class ActionBackupRestoreTest(unittest.TestCase):
         # all tests were successful
         self.success = True
 
+    def test_action_restore_unchanged_target_uses_delta(self):
+        """restoring again onto an unchanged target sends a delta"""
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                TEST_REMOTE1_DIR,
+                TEST_REMOTE2_DIR,
+                self.from1_path,
+                self.bak_path,
+                ("--current-time", "10000"),
+                b"backup",
+                (),
+            ),
+            0,
+        )
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                None,
+                None,
+                self.bak_path,
+                self.to1_path,
+                (),
+                b"restore",
+                (),
+            ),
+            0,
+        )
+        self.assertFalse(fileset.compare_paths(self.from1_path, self.to1_path))
+
+        # restoring again onto the same, still unchanged target must send a
+        # delta instead of resending every file from scratch; the restore
+        # logs a single aggregate summary, not one line per file, so that a
+        # whole-tree restore doesn't flood the output
+        output = comtst.rdiff_backup_action(
+            None,
+            None,
+            self.bak_path,
+            self.to1_path,
+            ("--force",),
+            b"restore",
+            (),
+            return_stdout=True,
+        )
+        self.assertIn(b"rsync delta", output)
+        self.assertFalse(fileset.compare_paths(self.from1_path, self.to1_path))
+
+        # all tests were successful
+        self.success = True
+
     def test_action_backup_errorcases(self):
         """test the "backup" actions in error cases"""
         # we backup twice to the same backup repository at different times
