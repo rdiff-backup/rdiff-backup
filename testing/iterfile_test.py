@@ -10,7 +10,7 @@ import unittest
 from testutils import commontest as comtst
 
 from rdiff_backup import iterfile, rpath
-from rdiffbackup.singletons import specifics
+from rdiffbackup.singletons import consts, specifics
 
 TEST_BASE_DIR, _, _ = comtst.init_test_dirs(__file__)
 
@@ -73,6 +73,24 @@ class testIterFile(unittest.TestCase):
 
         self.assertEqual(next(new_iter), b"foo")
         self.assertRaises(StopIteration, new_iter.__next__)
+
+    def testFileCloseUnread(self):
+        """Test closing an attached file with several chunks still unread
+
+        Moving on to the next element of the iterator closes the
+        previous file behind the scenes, even when that file was never
+        read at all. This must discard every remaining chunk, however
+        many there are.
+        """
+        buf1 = b"a" * (3 * consts.BLOCKSIZE)
+        file1 = io.BytesIO(buf1)
+        file_iter = iterfile.FileWrappingIter(iter([file1, b"foo"]))
+
+        new_iter = iterfile.IterWrappingFile(file_iter)
+        next(new_iter)  # attached file, left entirely unread
+        self.assertEqual(next(new_iter), b"foo")
+        with self.assertRaises(StopIteration):
+            next(new_iter)
 
 
 class testMiscIters(unittest.TestCase):
