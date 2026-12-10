@@ -274,7 +274,11 @@ class ActionBackupRestoreTest(unittest.TestCase):
         )
         select_args = (
             "--include",
-            os.path.join(self.to1_path, b"fileB"),
+            # a selection pattern is split on "/" (selection.py's
+            # _get_relative_index), so it must use "/" even on Windows,
+            # unlike os.path.join's "\\", to be recognized as starting
+            # with the base directory
+            self.to1_path + b"/fileB",
             "--exclude",
             "**",
         )
