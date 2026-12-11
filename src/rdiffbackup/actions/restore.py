@@ -89,6 +89,12 @@ class RestoreAction(actions.BaseAction):
         # we validate that the discovered restore type and the given options
         # fit together
         if self.repo.ref_type == "inc":
+            if not self.repo.orig_path.lstat():
+                log.Log(
+                    "Increment '{ip}' does not exist".format(ip=self.repo.orig_path),
+                    log.ERROR,
+                )
+                ret_code |= consts.RET_CODE_ERR
             if self.values["at"]:
                 log.Log(
                     "You can't give an increment file and a time to "
@@ -156,10 +162,6 @@ class RestoreAction(actions.BaseAction):
         if ret_code & consts.RET_CODE_ERR:
             return ret_code
 
-        ret_code |= self.dir.setup(self.repo)
-        if ret_code & consts.RET_CODE_ERR:
-            return ret_code
-
         # TODO validate how much of the following lines and methods
         # should go into the directory/repository modules
 
@@ -176,12 +178,6 @@ class RestoreAction(actions.BaseAction):
                 log.ERROR,
             )
             return ret_code | consts.RET_CODE_ERR
-        # We must set both sides because restore filtering is different from
-        # select filtering.  For instance, if a file is excluded it should
-        # not be deleted from the target directory.
-        self.repo.set_select(self.dir.base_dir)
-        self.dir.set_select()
-
         return ret_code
 
     def run(self):
@@ -227,12 +223,22 @@ class RestoreAction(actions.BaseAction):
         )
 
         self.repo.init_loop(self.action_time)
+        ret_code = self.dir.setup(self.repo)
+        if ret_code & consts.RET_CODE_ERR:
+            self.repo.finish_loop()
+            return ret_code
+
+        # We must set both sides because restore filtering is different from
+        # select filtering.  For instance, if a file is excluded it should
+        # not be deleted from the target directory.
+        self.repo.set_select(self.dir.base_dir)
+        self.dir.set_select()
         target_iter = self.dir.get_sigs_select()
         src_diff_iter = self.repo.get_diffs(target_iter)
         self.dir.apply(src_diff_iter)
         self.repo.finish_loop()
 
-        return consts.RET_CODE_OK
+        return ret_code
 
 
 def get_plugin_class():
