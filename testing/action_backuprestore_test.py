@@ -272,13 +272,16 @@ class ActionBackupRestoreTest(unittest.TestCase):
             ),
             0,
         )
+        # a selection pattern is split on "/" (selection.py's
+        # _get_relative_index), so it must use "/" even on Windows,
+        # unlike os.path.join's "\\", to be recognized as starting
+        # with the base directory
+        included_path = os.fsdecode(os.path.join(self.to1_path, b"fileB"))
+        if os.path.altsep == "/":  # typically under Windows
+            included_path = included_path.replace(os.path.sep, os.path.altsep)
         select_args = (
             "--include",
-            # a selection pattern is split on "/" (selection.py's
-            # _get_relative_index), so it must use "/" even on Windows,
-            # unlike os.path.join's "\\", to be recognized as starting
-            # with the base directory
-            self.to1_path + b"/fileB",
+            included_path,
             "--exclude",
             "**",
         )
