@@ -154,7 +154,7 @@ class IterVirtualFile(UnwrapFile):
         """Currently just reads whats left and discards it"""
         while self.iwf.currently_in_file:
             self._add_to_buffer()
-            self.buffer = ""
+            self.buffer = b""
         self.closed = 1
         return self.close_value
 
