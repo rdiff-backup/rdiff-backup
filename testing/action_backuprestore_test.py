@@ -333,6 +333,57 @@ class ActionBackupRestoreTest(unittest.TestCase):
             0,
         )
 
+        for source_remote, source, opts in (
+            (None, os.path.join(self.bak_path, b"fileB"), ()),
+            (TEST_REMOTE1_DIR, os.path.join(self.bak_path, b"fileC"), ("--at", "1B")),
+            (
+                TEST_REMOTE1_DIR,
+                dir_old_inc.replace(b"dirOld.", b"missing."),
+                ("--increment",),
+            ),
+        ):
+            with self.subTest(source=source, opts=opts):
+                self.assertEqual(
+                    comtst.rdiff_backup_action(
+                        source_remote, None, source, self.to3_path, (), b"restore", opts
+                    ),
+                    consts.RET_CODE_ERR,
+                )
+                self.assertFalse(os.path.lexists(self.to3_path))
+
+        with open(self.to3_path, "wb") as target:
+            target.write(b"keep")
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                None,
+                None,
+                os.path.join(self.bak_path, b"fileB"),
+                self.to3_path,
+                ("--force",),
+                b"restore",
+                (),
+            ),
+            consts.RET_CODE_ERR,
+        )
+        with open(self.to3_path, "rb") as target:
+            self.assertEqual(target.read(), b"keep")
+        os.unlink(self.to3_path)
+
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                TEST_REMOTE1_DIR,
+                None,
+                os.path.join(self.bak_path, b"fileB"),
+                self.to3_path,
+                (),
+                b"restore",
+                ("--at", "1B"),
+            ),
+            0,
+        )
+        self.assertTrue(os.path.isfile(self.to3_path))
+        os.unlink(self.to3_path)
+
         # all tests were successful
         self.success = True
 
