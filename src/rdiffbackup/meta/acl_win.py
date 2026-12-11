@@ -103,7 +103,7 @@ class ACL:
             sd = GetNamedSecurityInfo(os.fsdecode(rp), SE_FILE_OBJECT, ACL.flags)
         except (OSError, pywintypes.error) as exc:
             log.Log(
-                "Unable to read ACL from path {pa} due to "
+                "Unable to read WinACL from path {pa} due to "
                 "exception '{ex}'".format(pa=rp, ex=exc),
                 log.INFO,
             )
@@ -165,7 +165,7 @@ class ACL:
             )
         except (OSError, pywintypes.error) as exc:
             log.Log(
-                "Unable to convert ACL of path {pa} to string "
+                "Unable to convert WinACL of path {pa} to string "
                 "due to exception '{ex}'".format(pa=rp, ex=exc),
                 log.INFO,
             )
@@ -182,7 +182,7 @@ class ACL:
             )
         except (OSError, pywintypes.error) as exc:
             log.Log(
-                "Unable to convert ACL string '{st!r}' to security "
+                "Unable to convert WinACL string '{st!r}' to security "
                 "descriptor due to exception '{ex}'".format(st=self.__acl, ex=exc),
                 log.INFO,
             )
@@ -227,7 +227,7 @@ class ACL:
             )
         except (OSError, pywintypes.error) as exc:
             log.Log(
-                "Unable to set ACL on path '{pa}' "
+                "Unable to set WinACL on path '{pa}' "
                 "due to exception '{ex}'".format(pa=rp, ex=exc),
                 log.INFO,
             )
@@ -254,7 +254,7 @@ class ACL:
             sd = GetNamedSecurityInfo(os.fsdecode(rp), SE_FILE_OBJECT, ACL.flags)
         except (OSError, pywintypes.error) as exc:
             log.Log(
-                "Unable to read ACL from path {pa} for clearing them "
+                "Unable to read WinACL from path {pa} for clearing them "
                 "due to exception '{ex}'".format(pa=rp, ex=exc),
                 log.INFO,
             )
@@ -293,7 +293,7 @@ class ACL:
             )
         except (OSError, pywintypes.error) as exc:
             log.Log(
-                "Unable to set ACL on path {pa} after clearing them "
+                "Unable to set WinACL on path {pa} after clearing them "
                 "due to exception '{ex}".format(pa=rp, ex=exc),
                 log.INFO,
             )

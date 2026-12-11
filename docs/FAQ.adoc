@@ -395,7 +395,8 @@ This becomes a https://github.com/rdiff-backup/rdiff-backup/issues/11[problem fo
 You can either:
 
 . make sure that files are not renamed in such a manner (this doesn't happen that often)
-. or you backup _from the beginning_ using the option `--override-chars-to-quote 'A-Z-"*/:<>?\\|;'`, which makes sure that capital letters (and other "strange" characters) are quoted so that there is no name collision on the file system.
+. or you backup _from the beginning_ using the option `--chars-to-quote 'A-Z"*/:<>?\\|;'` (or `--chars-to-quote "A-Z""*/:<>?\\|;"` under Windows).
+This makes sure that capital letters (and other "strange" characters) are quoted so that there is no name collision on the file system.
 +
 CAUTION: remember that you can't change the quoting once a backup repository has been setup, so that you might need to create a new one.
 
