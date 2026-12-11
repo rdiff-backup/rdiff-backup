@@ -52,6 +52,29 @@ def get_delta_sigrp_hash(rp_signature, rp_new):
         raise
 
 
+def get_delta_rorp_fp(rp_signature, fp_new):
+    """
+    Return a delta file object turning rp_signature's signature into fp_new
+
+    Unlike get_delta_sigrp_hash, rp_signature carries an attached signature
+    file instead of one on disk, so RORPath.open() is called explicitly: a
+    local rp_signature is a real RPath, whose own open() re-reads the file
+    from disk instead of returning the attached signature. fp_new is
+    already an open file object rather than an RPath for this function to
+    open itself, and gets wrapped here to report its hash as a close()
+    value, as get_delta_sigrp_hash does for its own new file.
+    """
+    log.Log(
+        "Getting delta (with hash) of file {fi} with signature {si}".format(
+            fi=fp_new, si=rp_signature
+        ),
+        log.DEBUG,
+    )
+    return librsync.DeltaFile(
+        rpath.RORPath.open(rp_signature, "rb"), hash.FileWrapper(fp_new)
+    )
+
+
 def write_delta(basis, new, delta, compress=None):
     """Write rdiff delta which brings basis to new"""
     log.Log(
