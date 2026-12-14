@@ -987,7 +987,31 @@ class RepoShadow(location.LocationShadow):
         elif mir_rorp.isreg():
             expanded_index = cls.mirror_base.index + mir_rorp.index
             file_fp = cls.rf_cache.get_fp(expanded_index, mir_rorp)
-            mir_rorp.setfile(hash.FileWrapper(file_fp))
+            if target_rorp and target_rorp.isreg():
+                # the target already has a regular file here, with a
+                # signature attached by WriteDirShadow.get_sigs_select:
+                # send a delta instead of a full copy of the mirror file
+                log.Log(
+                    "Restoring file {fi} using an rsync delta".format(fi=mir_rorp),
+                    log.DEBUG,
+                )
+                delta = Rdiff.get_delta_rorp_fp(target_rorp, file_fp)
+                mir_rorp.setfile(delta)
+                mir_rorp.set_attached_filetype("diff")
+                return mir_rorp
+            else:
+                log.Log(
+                    "Restoring file {fi} using a full copy".format(fi=mir_rorp),
+                    log.DEBUG,
+                )
+                mir_rorp.setfile(hash.FileWrapper(file_fp))
+        if target_rorp:
+            # release the signature WriteDirShadow.get_sigs_select attached
+            # to target_rorp when this diff doesn't consume it (mir_rorp is
+            # absent, a hardlink, a non-regular file, or a full copy),
+            # instead of leaving its open handle on the target file for the
+            # garbage collector to close whenever it gets around to it
+            target_rorp.close_if_necessary()
         mir_rorp.set_attached_filetype("snapshot")
         return mir_rorp
 

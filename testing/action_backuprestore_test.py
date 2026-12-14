@@ -149,6 +149,183 @@ class ActionBackupRestoreTest(unittest.TestCase):
         # all tests were successful
         self.success = True
 
+    def test_action_restore_unchanged_target_uses_delta(self):
+        """restoring again onto an unchanged target sends a delta"""
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                TEST_REMOTE1_DIR,
+                TEST_REMOTE2_DIR,
+                self.from1_path,
+                self.bak_path,
+                ("--current-time", "10000"),
+                b"backup",
+                (),
+            ),
+            0,
+        )
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                None,
+                None,
+                self.bak_path,
+                self.to1_path,
+                (),
+                b"restore",
+                (),
+            ),
+            0,
+        )
+        self.assertFalse(fileset.compare_paths(self.from1_path, self.to1_path))
+
+        # restoring again onto the same, still unchanged target must send a
+        # delta instead of resending every file from scratch
+        output = comtst.rdiff_backup_action(
+            None,
+            None,
+            self.bak_path,
+            self.to1_path,
+            ("--force", "--verbosity", "8"),
+            b"restore",
+            (),
+            return_stdout=True,
+        )
+        self.assertIn(b"rsync delta", output)
+        self.assertFalse(fileset.compare_paths(self.from1_path, self.to1_path))
+
+        # all tests were successful
+        self.success = True
+
+    def test_action_restore_unchanged_target_at_time_uses_delta(self):
+        """restoring an older, non-mirror increment onto a target already
+        populated with a different, later version still sends a delta"""
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                TEST_REMOTE1_DIR,
+                TEST_REMOTE2_DIR,
+                self.from1_path,
+                self.bak_path,
+                ("--current-time", "10000"),
+                b"backup",
+                (),
+            ),
+            0,
+        )
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                TEST_REMOTE1_DIR,
+                None,
+                self.from2_path,
+                self.bak_path,
+                ("--current-time", "20000"),
+                b"backup",
+                (),
+            ),
+            0,
+        )
+        # populate the target with the latest (from2) mirror
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                None,
+                None,
+                self.bak_path,
+                self.to1_path,
+                (),
+                b"restore",
+                (),
+            ),
+            0,
+        )
+        self.assertFalse(fileset.compare_paths(self.from2_path, self.to1_path))
+
+        # restore the older (from1) increment onto that same target: the
+        # restored files are still present there, just with different
+        # content, so a delta must be used even though what is restored
+        # is not the latest mirror
+        output = comtst.rdiff_backup_action(
+            None,
+            None,
+            self.bak_path,
+            self.to1_path,
+            ("--force", "--verbosity", "8"),
+            b"restore",
+            ("--at", "10000"),
+            return_stdout=True,
+        )
+        self.assertIn(b"rsync delta", output)
+        self.assertFalse(fileset.compare_paths(self.from1_path, self.to1_path))
+
+        # all tests were successful
+        self.success = True
+
+    def test_action_restore_partial_selection_uses_delta(self):
+        """restoring only a selected file onto an existing, differing
+        target file still sends a delta for that file"""
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                TEST_REMOTE1_DIR,
+                TEST_REMOTE2_DIR,
+                self.from1_path,
+                self.bak_path,
+                ("--current-time", "10000"),
+                b"backup",
+                (),
+            ),
+            0,
+        )
+        # a selection pattern is split on "/" (selection.py's
+        # _get_relative_index), so it must use "/" even on Windows,
+        # unlike os.path.join's "\\", to be recognized as starting
+        # with the base directory
+        included_path = os.fsdecode(os.path.join(self.to1_path, b"fileB"))
+        if os.path.altsep == "/":  # typically under Windows
+            included_path = included_path.replace(os.path.sep, os.path.altsep)
+        select_args = (
+            "--include",
+            included_path,
+            "--exclude",
+            "**",
+        )
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                None,
+                None,
+                self.bak_path,
+                self.to1_path,
+                (),
+                b"restore",
+                select_args,
+            ),
+            0,
+        )
+        self.assertEqual(os.listdir(self.to1_path), [b"fileB"])
+
+        # modify the target's file directly, independently of the backup;
+        # it still exists at the same path with the same type, so
+        # restoring it again must send a delta against that different
+        # content, instead of a full copy
+        with open(os.path.join(self.to1_path, b"fileB"), "wb") as fd:
+            fd.write(b"locally modified content")
+        output = comtst.rdiff_backup_action(
+            None,
+            None,
+            self.bak_path,
+            self.to1_path,
+            ("--force", "--verbosity", "8"),
+            b"restore",
+            select_args,
+            return_stdout=True,
+        )
+        self.assertIn(b"rsync delta", output)
+        self.assertFalse(
+            fileset.compare_paths(
+                os.path.join(self.from1_path, b"fileB"),
+                os.path.join(self.to1_path, b"fileB"),
+            )
+        )
+
+        # all tests were successful
+        self.success = True
+
     def test_action_backup_errorcases(self):
         """test the "backup" actions in error cases"""
         # we backup twice to the same backup repository at different times
