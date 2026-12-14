@@ -20,7 +20,7 @@
 
 import os
 import tempfile
-from rdiff_backup import Globals, log, rpath
+from rdiff_backup import Globals, iterfile, log, rpath
 
 
 class Violation(Exception):
@@ -126,6 +126,10 @@ def vet_request(request, arglist):
         for arg in arglist:
             if isinstance(arg, rpath.RPath):
                 _vet_rpath(arg, request, arglist)
+            elif isinstance(arg, rpath.RORPath):
+                _vet_rorp(arg, request, arglist)
+            elif isinstance(arg, iterfile.FileToMiscIter):
+                _vet_rorp_iter(arg, request, arglist)
         if request.function_string in _file_requests:
             _vet_filename(request, arglist)
     if request.function_string in _allowed_requests:
@@ -390,6 +394,19 @@ def _set_allowed_requests(sec_class, sec_level):
     return requests
 
 
+def _vet_rorp_iter(rorp_iter, request, arglist):
+    """Check indices in a stream of file records before yielding them"""
+    for rorp in rorp_iter:
+        if isinstance(rorp, rpath.RORPath):
+            _vet_rorp(rorp, request, arglist)
+
+
+def _vet_rorp(rorp, request, arglist):
+    """Check a file record's index against the restricted path"""
+    path = rpath.RORPath.path_join(_restrict_path, *rorp.index)
+    _vet_path(path, request, arglist)
+
+
 def _vet_filename(request, arglist):
     """Check to see if file operation is within the restrict_path"""
     i = _file_requests[request.function_string]
@@ -401,31 +418,47 @@ def _vet_filename(request, arglist):
         _raise_violation("argument %d doesn't look like a filename" % i,
                          request, arglist)
 
-    _vet_rpath(
-        rpath.RPath(Globals.local_connection, filename), request, arglist)
+    path = rpath.RORPath.path_join(os.fsencode(filename))
+    _vet_path(path, request, arglist)
 
 
 def _vet_rpath(rp, request, arglist):
     """Internal function to validate that a specific path isn't restricted"""
     if _restrict_path and rp.conn is Globals.local_connection:
-        norm_path = rp.normalize().path
-        components = norm_path.split(b"/")
-        # we can't properly assess paths with parent directory, so we reject
-        if b".." in components:
-            _raise_violation("normalized path '{np}' can't contain "
-                             "parent directory '..'".format(np=norm_path),
-                             request, arglist)
-        # the restrict path being root is a special case, we could check it
-        # earlier but we would miss the previous checks
-        if _restrict_path == b"/":
-            return
-        # the normalized path must begin with the restricted path
-        # using lists, we avoid /bla/foobar being deemed within /bla/foo
-        if components[:len(_restrict_path_list)] != _restrict_path_list:
-            _raise_violation("normalized path '{np}' not within restricted "
-                             "path '{rp}'".format(np=norm_path,
-                                                  rp=_restrict_path),
-                             request, arglist)
+        _vet_path(rp.path, request, arglist)
+
+
+def _vet_path(path, request, arglist):
+    """Validate that a path is within the restricted path"""
+    path_components = path.split(b"/")
+    if path.startswith(b"//") and path[2:3].isalnum():
+        # Keep the UNC prefix distinct from a single leading slash.
+        components = [b"", b""]
+        path_components = path_components[2:]
+    elif path.startswith(b"/"):
+        components = [b""]
+        path_components = path_components[1:]
+    else:
+        components = []
+
+    for component in path_components:
+        if component == b"..":
+            _raise_violation("path '{pa}' can't contain parent directory "
+                             "'..'".format(pa=path), request, arglist)
+        if component and component != b".":
+            components.append(component)
+    if not components:
+        components = [b"."]
+
+    # The restricted path being root is a special case, but traversal above
+    # is rejected even when the restriction is root.
+    if _restrict_path == b"/":
+        return
+    # The path components must begin with the restricted path components;
+    # comparing components avoids prefix matches like /repo and /repo-other.
+    if components[:len(_restrict_path_list)] != _restrict_path_list:
+        _raise_violation("path '{pa}' not within restricted path '{rp}'".format(
+            pa=path, rp=_restrict_path), request, arglist)
 
 
 def _raise_violation(reason, request, arglist):
