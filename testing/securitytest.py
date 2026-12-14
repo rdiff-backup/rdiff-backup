@@ -3,7 +3,8 @@ import unittest
 import time
 from commontest import old_test_dir, abs_output_dir, abs_restore_dir, Myrm, \
     rdiff_backup, RBBin, SetConnections, os_system
-from rdiff_backup import Globals, rpath
+from rdiff_backup import Globals, iterfile, rpath
+from rdiff_backup.connection import ConnectionRequest
 import rdiff_backup.Security as Security
 
 
@@ -46,6 +47,62 @@ class SecurityTest(unittest.TestCase):
                 conn.Globals.set("TEST_var", rp)
 
         SetConnections.CloseConnections()
+
+    def test_vet_rorp_iterator(self):
+        """Check file indices in incoming iterators against restrict-path"""
+        old_values = (Security._security_level, Security._restrict_path,
+                      Security._restrict_path_list, Security._allowed_requests)
+        try:
+            Security._security_level = "update-only"
+            Security._restrict_path = old_test_dir
+            Security._restrict_path_list = old_test_dir.split(b"/")
+            Security._allowed_requests = Security._set_allowed_requests(
+                "server", "update-only")
+            request = ConnectionRequest("_repo_shadow.RepoShadow.apply", 1)
+
+            # A normal filename containing dots is permitted, and the
+            # argument-list entry itself must not be replaced.
+            rorp_iter = iterfile.FileToMiscIter(iterfile.MiscIterToFile(iter([
+                rpath.RORPath((b"..name with dots.txt",))])))
+            args = [rorp_iter]
+            Security.vet_request(request, args)
+            self.assertIs(args[0], rorp_iter)
+
+            # Parent components in the streamed index must be rejected while
+            # vet_request checks the incoming iterator.
+            args = [iterfile.FileToMiscIter(iterfile.MiscIterToFile(iter([
+                rpath.RORPath((b"..", b"outside.txt"))])))]
+            with self.assertRaises(Security.Violation):
+                Security.vet_request(request, args)
+
+            # The same applies to an RORPath sent as a direct argument.
+            with self.assertRaises(Security.Violation):
+                Security.vet_request(
+                    request, [rpath.RORPath((b"..", b"outside.txt"))])
+
+            # Individual filename arguments use the same path validation.
+            filename_request = ConnectionRequest("os.chmod", 1)
+            Security._vet_filename(filename_request, [
+                os.path.join(old_test_dir, b"..name with dots.txt")])
+            # Redundant separators and dot components don't change location.
+            Security._vet_filename(filename_request, [
+                old_test_dir + b"//./inside.txt"])
+            with self.assertRaises(Security.Violation):
+                Security._vet_filename(filename_request, [
+                    os.path.join(old_test_dir, b"..", b"outside.txt")])
+            with self.assertRaises(Security.Violation):
+                Security._vet_filename(filename_request, [
+                    old_test_dir + b"-other/file.txt"])
+
+            # Traversal must also be rejected when restricted to filesystem root.
+            Security._restrict_path = b"/"
+            Security._restrict_path_list = [b"", b""]
+            with self.assertRaises(Security.Violation):
+                Security._vet_filename(filename_request, [b"/../outside.txt"])
+        finally:
+            (Security._security_level, Security._restrict_path,
+             Security._restrict_path_list,
+             Security._allowed_requests) = old_values
 
     def test_vet_rpath_root(self):
         """Test vetting when restricted to root"""
