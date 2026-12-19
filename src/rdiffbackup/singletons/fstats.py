@@ -385,9 +385,8 @@ class FileStatsTree:
                 continue
 
             filename = match.group(1)
-            if filename == b".":
-                nametuple = ()
-            else:
+            nametuple: tuple[bytes, ...] = ()
+            if filename != b".":
                 nametuple = tuple(filename.split(b"/"))
 
             sourcesize_str = match.group(3)
