@@ -24,8 +24,8 @@ incdir_list = libdir_list = None
 
 if os.name == "posix" or os.name == "nt":
     LIBRSYNC_DIR = os.environ.get("LIBRSYNC_DIR", "")
-    LFLAGS = os.environ.get("LFLAGS", [])
-    LIBS = os.environ.get("LIBS", [])
+    LFLAGS = os.environ.get("LFLAGS", "").split()
+    LIBS = os.environ.get("LIBS", "").split()
 
     if LFLAGS or LIBS:
         lflags_arg = LFLAGS + LIBS
