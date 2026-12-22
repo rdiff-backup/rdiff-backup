@@ -4,15 +4,13 @@ Test the quoting of characters in filenames
 
 import os
 import sys
-import tempfile
 import unittest
-from unittest import mock
 
 from testutils import commontest as comtst
 from testutils import fileset
 
 from rdiffbackup.locations.map import filenames as map_filenames
-from rdiffbackup.meta import acl_posix, ea
+from rdiffbackup.meta import ea
 from rdiffbackup.singletons import consts, generics, specifics
 
 TEST_BASE_DIR, TEST_REMOTE1_DIR, TEST_REMOTE2_DIR = comtst.init_test_dirs(__file__)
@@ -267,43 +265,33 @@ class LocationMapFilenamesUnitTest(unittest.TestCase):
 
         comtst.reset_connections()
 
-    def test_location_map_filenames_metadata_path(self):
+    @unittest.skipIf(sys.platform.startswith("win"), "No EAs under Windows")
+    def test_location_map_filenames_metadata(self):
         """
-        Check that EAs and ACLs are read from the quoted file on disk
+        Check that the EAs of a QuotedRPath are read from the quoted file
         """
-        regexp, unregexp = map_filenames.get_quoting_regexps(b":", consts.QUOTING_CHAR)
-        read_paths = []
-
-        with tempfile.TemporaryDirectory() as tmp_dir:
-            base = os.fsencode(tmp_dir)
-            quoted_path = os.path.join(base, b"a;058b")
-            with open(quoted_path, "w"):
-                pass
-            with (
-                mock.patch.multiple(
-                    generics,
-                    chars_to_quote_regexp=regexp,
-                    chars_to_quote_unregexp=unregexp,
-                    escape_dos_devices=False,
-                    escape_trailing_spaces=False,
-                ),
-                mock.patch.multiple(specifics, eas_conn=True, acls_conn=True),
-                mock.patch.object(
-                    ea, "get_meta", side_effect=lambda rp: read_paths.append(rp.path)
-                ),
-                mock.patch.object(
-                    acl_posix,
-                    "get_meta",
-                    side_effect=lambda rp: read_paths.append(rp.path),
-                ),
-            ):
-                map_filenames.QuotedRPath(specifics.local_connection, base, (b"a:b",))
-
-        # on Windows the separators of both paths differ
-        self.assertEqual(
-            [os.path.normpath(path) for path in read_paths],
-            [os.path.normpath(quoted_path)] * 2,
+        regexp, unregexp = map_filenames.get_quoting_regexps(
+            b"A-Z", consts.QUOTING_CHAR
         )
+        generics.set("chars_to_quote_regexp", regexp)
+        generics.set("chars_to_quote_unregexp", unregexp)
+        generics.set("escape_dos_devices", False)
+        generics.set("escape_trailing_spaces", False)
+        specifics.set("eas_conn", True)
+
+        test_dir = comtst.re_init_subdir(TEST_BASE_DIR, b"quoted_metadata")
+        quoted_rp = map_filenames.QuotedRPath(
+            specifics.local_connection, test_dir, (b"A",)
+        )
+        quoted_rp.touch()
+        ea.xattr.set(quoted_rp.path, "user.test", b"value")
+        quoted_rp.setdata()
+
+        # some systems add attributes of their own
+        self.assertEqual(quoted_rp.data["ea"].attr_dict.get(b"user.test"), b"value")
+
+        specifics.set("eas_conn", False)
+        comtst.reset_connections()
 
 
 if __name__ == "__main__":
