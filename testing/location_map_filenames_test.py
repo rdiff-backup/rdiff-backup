@@ -299,7 +299,11 @@ class LocationMapFilenamesUnitTest(unittest.TestCase):
             ):
                 map_filenames.QuotedRPath(specifics.local_connection, base, (b"a:b",))
 
-        self.assertEqual(read_paths, [quoted_path, quoted_path])
+        # on Windows the separators of both paths differ
+        self.assertEqual(
+            [os.path.normpath(path) for path in read_paths],
+            [os.path.normpath(quoted_path)] * 2,
+        )
 
 
 if __name__ == "__main__":
