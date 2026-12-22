@@ -4,12 +4,16 @@ Test the quoting of characters in filenames
 
 import os
 import sys
+import tempfile
 import unittest
+from unittest import mock
 
 from testutils import commontest as comtst
 from testutils import fileset
 
-from rdiffbackup.singletons import consts, generics
+from rdiffbackup.locations.map import filenames as map_filenames
+from rdiffbackup.meta import acl_posix, ea
+from rdiffbackup.singletons import consts, generics, specifics
 
 TEST_BASE_DIR, TEST_REMOTE1_DIR, TEST_REMOTE2_DIR = comtst.init_test_dirs(__file__)
 
@@ -249,7 +253,6 @@ class LocationMapFilenamesUnitTest(unittest.TestCase):
         """
         generics.set("escape_dos_devices", True)
         generics.set("escape_trailing_spaces", True)
-        from rdiffbackup.locations.map import filenames as map_filenames
 
         chars_to_quote = b"A-Z"
         regexp, unregexp = map_filenames.get_quoting_regexps(
@@ -263,6 +266,40 @@ class LocationMapFilenamesUnitTest(unittest.TestCase):
         self.assertEqual(map_filenames.quote(b"ends in space "), b"ends in space;032")
 
         comtst.reset_connections()
+
+    def test_location_map_filenames_metadata_path(self):
+        """
+        Check that EAs and ACLs are read from the quoted file on disk
+        """
+        regexp, unregexp = map_filenames.get_quoting_regexps(b":", consts.QUOTING_CHAR)
+        read_paths = []
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            base = os.fsencode(tmp_dir)
+            quoted_path = os.path.join(base, b"a;058b")
+            with open(quoted_path, "w"):
+                pass
+            with (
+                mock.patch.multiple(
+                    generics,
+                    chars_to_quote_regexp=regexp,
+                    chars_to_quote_unregexp=unregexp,
+                    escape_dos_devices=False,
+                    escape_trailing_spaces=False,
+                ),
+                mock.patch.multiple(specifics, eas_conn=True, acls_conn=True),
+                mock.patch.object(
+                    ea, "get_meta", side_effect=lambda rp: read_paths.append(rp.path)
+                ),
+                mock.patch.object(
+                    acl_posix,
+                    "get_meta",
+                    side_effect=lambda rp: read_paths.append(rp.path),
+                ),
+            ):
+                map_filenames.QuotedRPath(specifics.local_connection, base, (b"a:b",))
+
+        self.assertEqual(read_paths, [quoted_path, quoted_path])
 
 
 if __name__ == "__main__":

@@ -1783,16 +1783,18 @@ def get_rpath_data(filename, base, index):
         data["mtime"] = int(statblock[stat.ST_MTIME])
         data["atime"] = int(statblock[stat.ST_ATIME])
         data["ctime"] = int(statblock[stat.ST_CTIME])
-    return _add_rpath_metadata(base, index, data)
+    return _add_rpath_metadata(filename, base, index, data)
 
 
-def _add_rpath_metadata(base, index, data):
+def _add_rpath_metadata(filename, base, index, data):
     """
     Set eas/acls, uid/gid, resource fork in data dictionary
 
     Return the data dictionary completed with this information
     """
     rp = RPath(specifics.local_connection, base, index=index, data=data)
+    # the name on disk isn't base plus index if the path is quoted
+    rp.path = filename
     reset_perms = False
     if specifics.process_uid != 0 and not rp.readable() and rp.isowner():
         if rp.lstat() == "sym":
