@@ -749,7 +749,7 @@ class RPath(RORPath):
 
     def setdata(self):
         """Set data dictionary using the wrapper"""
-        self.data = self.conn.rpath.get_rpath_data(self.path, self.base, self.index)
+        self.data = self.conn.rpath.get_rpath_data(self)
 
     def chmod(self, permissions, loglevel=log.WARNING):
         """Wrapper around os.chmod"""
@@ -1709,10 +1709,14 @@ def rename(rp_source, rp_dest):
 
 
 # @API(get_rpath_data, 300)
-def get_rpath_data(filename, base, index):
+def get_rpath_data(rp):
     """
-    Generate and return the data dictionary for the given path
+    Generate and return the data dictionary for the given rpath
+
+    The object itself is passed, not its parts, so that children classes
+    like QuotedRPath keep their own way to derive the path from the index.
     """
+    filename = rp.path
 
     try:
         statblock = os.lstat(filename)
@@ -1783,16 +1787,16 @@ def get_rpath_data(filename, base, index):
         data["mtime"] = int(statblock[stat.ST_MTIME])
         data["atime"] = int(statblock[stat.ST_ATIME])
         data["ctime"] = int(statblock[stat.ST_CTIME])
-    return _add_rpath_metadata(base, index, data)
+    return _add_rpath_metadata(rp, data)
 
 
-def _add_rpath_metadata(base, index, data):
+def _add_rpath_metadata(rp, data):
     """
     Set eas/acls, uid/gid, resource fork in data dictionary
 
     Return the data dictionary completed with this information
     """
-    rp = RPath(specifics.local_connection, base, index=index, data=data)
+    rp.data = data
     reset_perms = False
     if specifics.process_uid != 0 and not rp.readable() and rp.isowner():
         if rp.lstat() == "sym":

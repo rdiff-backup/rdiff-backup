@@ -9,7 +9,9 @@ import unittest
 from testutils import commontest as comtst
 from testutils import fileset
 
-from rdiffbackup.singletons import consts, generics
+from rdiffbackup.locations.map import filenames as map_filenames
+from rdiffbackup.meta import ea
+from rdiffbackup.singletons import consts, generics, specifics
 
 TEST_BASE_DIR, TEST_REMOTE1_DIR, TEST_REMOTE2_DIR = comtst.init_test_dirs(__file__)
 
@@ -249,7 +251,6 @@ class LocationMapFilenamesUnitTest(unittest.TestCase):
         """
         generics.set("escape_dos_devices", True)
         generics.set("escape_trailing_spaces", True)
-        from rdiffbackup.locations.map import filenames as map_filenames
 
         chars_to_quote = b"A-Z"
         regexp, unregexp = map_filenames.get_quoting_regexps(
@@ -262,6 +263,34 @@ class LocationMapFilenamesUnitTest(unittest.TestCase):
         self.assertEqual(map_filenames.quote(b"aux.123"), b";097ux.123")
         self.assertEqual(map_filenames.quote(b"ends in space "), b"ends in space;032")
 
+        comtst.reset_connections()
+
+    @unittest.skipIf(sys.platform.startswith("win"), "No EAs under Windows")
+    def test_location_map_filenames_metadata(self):
+        """
+        Check that the EAs of a QuotedRPath are read from the quoted file
+        """
+        regexp, unregexp = map_filenames.get_quoting_regexps(
+            b"A-Z", consts.QUOTING_CHAR
+        )
+        generics.set("chars_to_quote_regexp", regexp)
+        generics.set("chars_to_quote_unregexp", unregexp)
+        generics.set("escape_dos_devices", False)
+        generics.set("escape_trailing_spaces", False)
+        specifics.set("eas_conn", True)
+
+        test_dir = comtst.re_init_subdir(TEST_BASE_DIR, b"quoted_metadata")
+        quoted_rp = map_filenames.QuotedRPath(
+            specifics.local_connection, test_dir, (b"A",)
+        )
+        quoted_rp.touch()
+        ea.xattr.set(quoted_rp.path, "user.test", b"value")
+        quoted_rp.setdata()
+
+        # some systems add attributes of their own
+        self.assertEqual(quoted_rp.data["ea"].attr_dict.get(b"user.test"), b"value")
+
+        specifics.set("eas_conn", False)
         comtst.reset_connections()
 
 
