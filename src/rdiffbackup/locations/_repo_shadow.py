@@ -2477,10 +2477,16 @@ class _CacheCollatedPostProcess:
 
     def _reset_dir_perms(self, current_index):
         """Reset the permissions of directories when we have left them"""
-        dir_rp, perms = self.dir_perms_list[-1]
-        dir_index = dir_rp.index
-        if current_index > dir_index and current_index[: len(dir_index)] != dir_index:
+        while self.dir_perms_list:
+            dir_rp, perms = self.dir_perms_list[-1]
+            dir_index = dir_rp.index
+            if (
+                current_index <= dir_index
+                or current_index[: len(dir_index)] == dir_index
+            ):
+                break  # directory not reached yet, or still inside it
             dir_rp.chmod(perms)  # out of directory, reset perms now
+            self.dir_perms_list.pop()  # and do it only once
 
     def _get_parent_rorps(self, index):
         """Retrieve (src_rorp, dest_rorp) pair from parent cache"""
