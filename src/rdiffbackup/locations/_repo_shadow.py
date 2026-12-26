@@ -619,7 +619,7 @@ class RepoShadow(location.LocationShadow):
     def _get_one_sig_fp(cls, dest_rp):
         """Return a signature fp of given index, corresponding to reg file"""
         if not dest_rp.isreg():
-            log.ErrorLog.write_if_open(
+            log.ErrorLog(
                 "UpdateError",
                 dest_rp,
                 "File changed from regular file before signature",
@@ -2698,7 +2698,7 @@ class _RepoPatchITRB(rorpiter.ITRBranch):
         cached_rorp = self.CCPP.get_source_rorp(diff_rorp.index)
         if cached_rorp and cached_rorp.equal_loose(new_rp):
             return self.DONE
-        log.ErrorLog.write_if_open(
+        log.ErrorLog(
             "UpdateError",
             diff_rorp,
             "Updated mirror "
