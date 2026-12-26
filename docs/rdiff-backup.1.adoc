@@ -12,7 +12,7 @@ rdiff-backup - local/remote mirror and incremental backup
 == SYNOPSIS
 
 *rdiff-backup* [options...] _action_ [_sub-options_...] [_locations_...] +
-*rdiff-backup* [*--new*] [*-h*|*--help*|*-V*|*--version*]
+*rdiff-backup* [*-h*|*--help*|*-V*|*--version*]
 
 == DESCRIPTION
 
@@ -43,7 +43,6 @@ The rdiff-backup commands knows four types of parameters
 
 -h, --help::
 Prints brief usage information and exits.
-Add *--new* to be sure to get this CLI description, and not the old one.
 Placed _after_ the action, outputs the action's specific help message.
 
 -V, --version:: Prints the current version number and exits.
@@ -82,10 +81,6 @@ This option is designed to optimize performance on busy backup systems.
 +
 CAUTION: This may render your backup unusable in case of filesystem failure.
 Default is hence for fsync to be enabled.
-
---new, --no-new::
-enforce (or not) the usage of the new parameters.
-The default currently is to show the old usage, but this will change in the near future.
 
 --null-separator::
 Use nulls (`\0`) instead of newlines (`\n`) as line separators, which may help when dealing with filenames containing newlines.
