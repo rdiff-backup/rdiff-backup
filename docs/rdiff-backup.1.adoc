@@ -170,6 +170,7 @@ This can be useful to see how archived data differs from current data, or to che
 method used to compare can be either *meta*, *full* or *hash*, where the default is *meta*, which is also how rdiff-backup decides which file needs to be backed-up.
 Note that with *full*, the repository data will be copied in its entirety to the source side and compared byte by byte.
 This is the slowest but most complete compare method.
+If the repository cannot supply the file data, a full comparison reports a difference even for a zero-byte file.
 With *hash* only the SHA1 checksum of regular files will be compared.
 With *meta* only the metadata of files will be compared (name, size, date, type, etc).
 
@@ -263,6 +264,7 @@ See the <<_remote_operation,REMOTE OPERATION>> section for details.
 
 verify [*--at* _time_] _location_::
 Check all the data in the repository at the given time by computing the SHA1 hash of all the regular files and comparing them with the hashes stored in the metadata file.
+A file that cannot be reconstructed fails verification even if its recorded size is zero.
 
 --at _time_;;
 the time of the data which needs to be verified.

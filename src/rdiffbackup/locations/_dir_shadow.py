@@ -221,6 +221,9 @@ class ReadDirShadow(location.LocationShadow):
             """Return 0 if full compare of data matches, 1 otherwise"""
             if src_rp.getsize() != repo_rorp.getsize():
                 return 1
+            if repo_rorp.get_attached_filetype() == "missing":
+                repo_rorp.close_if_necessary()
+                return 1
             return not robust.check_common_error(
                 error_handler, rpath.cmp, (src_rp, repo_rorp)
             )
