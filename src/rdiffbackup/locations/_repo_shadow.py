@@ -1532,8 +1532,12 @@ class RepoShadow(location.LocationShadow):
                     and src_rorp.getsize() == mir_rorp.getsize()
                 ):
                     fp = cls.rf_cache.get_fp(base_index + index, mir_rorp)
+                    # Keep the empty stream for older peers, but distinguish it
+                    # from a genuine zero-byte snapshot during full comparison.
                     mir_rorp.setfile(fp)
-                    mir_rorp.set_attached_filetype("snapshot")
+                    mir_rorp.set_attached_filetype(
+                        "missing" if isinstance(fp, _MissingFileData) else "snapshot"
+                    )
 
             if mir_rorp:
                 yield mir_rorp
@@ -1571,6 +1575,11 @@ class RepoShadow(location.LocationShadow):
                 ret_code |= consts.RET_CODE_FILE_WARN
                 continue
             fp = cls.rf_cache.get_fp(base_index + repo_rorp.index, repo_rorp)
+            if isinstance(fp, _MissingFileData):
+                fp.close()
+                bad_files += 1
+                ret_code |= consts.RET_CODE_FILE_ERR
+                continue
             computed_hash = hash.compute_sha1_fp(fp)
             if computed_hash == verify_sha1:
                 log.Log(
@@ -2830,6 +2839,10 @@ class _RepoIncrementITRB(_RepoPatchITRB):
                 self.CCPP.flag_success(index)
 
 
+class _MissingFileData(io.BytesIO):
+    """Restore writes an empty file when the original data is unavailable."""
+
+
 class _CachedRF:
     """Store _RestoreFile objects until they are needed
 
@@ -2868,7 +2881,7 @@ class _CachedRF:
                 ),
                 log.WARNING,
             )
-            return io.BytesIO()
+            return _MissingFileData()
         return rf.get_restore_fp()
 
     def close(self):
@@ -2916,7 +2929,9 @@ class _CachedRF:
             [],
         )
         new_rfs = list(temp_rf.yield_sub_rfs())
-        if not new_rfs:
+        # Don't reload the same sorted siblings if the missing file sorts
+        # after all of them. No entry in this directory can match the index.
+        if not new_rfs or new_rfs[-1].index < index:
             return 0
         self.rf_list[0:0] = new_rfs
         return 1
@@ -3054,7 +3069,7 @@ class _RestoreFile:
                 ),
                 log.WARNING,
             )
-            return io.BytesIO(b"")
+            return _MissingFileData()
 
         if not self.relevant_incs[-1].isreg():
             log.Log(
@@ -3069,7 +3084,7 @@ rdiff-backup destination directory, or a bug in rdiff-backup""".format(
                 ),
                 log.WARNING,
             )
-            return io.BytesIO()
+            return _MissingFileData()
         return robust.check_common_error(error_handler, get_fp)
 
     def yield_sub_rfs(self):

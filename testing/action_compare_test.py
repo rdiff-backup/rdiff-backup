@@ -225,6 +225,25 @@ class ActionCompareTest(unittest.TestCase):
         # all tests were successful
         self.success = True
 
+    def test_missing_empty_file(self):
+        """A missing file must differ from a backed-up empty file."""
+        path = os.path.join(self.bak_path, b"fileNew")
+        self.assertEqual(os.path.getsize(path), 0)
+        os.remove(path)
+        self.assertEqual(
+            comtst.rdiff_backup_action(
+                None,
+                TEST_REMOTE2_DIR,
+                self.from2_path,
+                self.bak_path,
+                (),
+                b"compare",
+                ("--method", "full", "--at", "now"),
+            ),
+            consts.RET_CODE_FILE_WARN,
+        )
+        self.success = True
+
     def tearDown(self):
         # we clean-up only if the test was successful
         if self.success:

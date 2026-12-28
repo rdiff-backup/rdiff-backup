@@ -434,7 +434,8 @@ class RORPath:
         """If there is a file attached, say what it is
 
         Currently the choices are 'snapshot' meaning an exact copy of
-        something, and 'diff' for an rdiff style diff.
+        something, 'diff' for an rdiff style diff, and 'missing' for a
+        placeholder when full comparison could not retrieve the data.
 
         """
         return self.data["filetype"]
