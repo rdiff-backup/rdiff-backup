@@ -3,6 +3,7 @@ Test the regress action
 """
 
 import os
+import sys
 import unittest
 
 from testutils import commontest as comtst
@@ -26,13 +27,15 @@ class ActionRegressTest(unittest.TestCase):
             "from1": {
                 "contents": {
                     "fileChanged": {"content": "initial"},
-                    "fileOld": {},
+                    "fileOld": {"inode": "fileOld"},
                     "fileUnchanged": {"content": "unchanged"},
                     "itemX": {"type": "dir"},
                     "itemY": {"type": "file"},
                 }
             }
         }
+        if not sys.platform.startswith("win"):
+            self.from1_struct["from1"]["contents"]["fileOldLink"] = {"inode": "fileOld"}
         self.from1_path = os.path.join(self.base_dir, b"from1")
         self.from2_struct = {
             "from2": {
