@@ -26,6 +26,7 @@ be instantiated.
 
 import errno
 import io
+import itertools
 import os
 import re
 import socket
@@ -67,6 +68,7 @@ class RepoShadow(location.LocationShadow):
     _mirror_time = None
     # This will be set to the exact time to restore to (not restore_to_time)
     _restore_time = None
+    _restore_source_iter = None
     # _regress_time should be set to the time we want to regress back to
     # (usually the time of the last successful backup)
     _regress_time = None
@@ -729,6 +731,17 @@ class RepoShadow(location.LocationShadow):
         """
         cls._initialize_restore(restore_to_time)
         cls._initialize_rf_cache(cls._ref_path, cls._ref_inc)
+        cls._restore_source_iter = None
+        if cls._values.get("action") == "restore" and cls.mirror_base.index:
+            rorp_iter = cls._get_unfiltered_mirror_rorp_iter(cls._restore_time)
+            root = next(rorp_iter, None)
+            if root is None or root.index != cls.mirror_base.index or not root.lstat():
+                raise FileNotFoundError(
+                    "Path '{rp}' does not exist in the backup at the requested time".format(
+                        rp=cls.mirror_base
+                    )
+                )
+            cls._restore_source_iter = itertools.chain((root,), rorp_iter)
 
     # @API(RepoShadow.finish_loop, 201)
     @classmethod
@@ -736,6 +749,7 @@ class RepoShadow(location.LocationShadow):
         """
         Run anything remaining on _CachedRF object
         """
+        cls._restore_source_iter = None
         cls.rf_cache.close()
 
     # @API(RepoShadow.get_mirror_time, 201)
@@ -842,18 +856,20 @@ class RepoShadow(location.LocationShadow):
 
     @classmethod
     def _get_mirror_rorp_iter(cls, rest_time=None, require_metadata=None):
+        """Return the selected mirror paths for the requested time"""
+        if rest_time is None:
+            rest_time = cls._restore_time
+        rorp_iter = cls._get_unfiltered_mirror_rorp_iter(rest_time, require_metadata)
+        return cls._filter_mirror_rorp_iter(rorp_iter)
+
+    @classmethod
+    def _get_unfiltered_mirror_rorp_iter(cls, rest_time, require_metadata=None):
         """
         Return iter of mirror rps at given restore time
 
         Usually we can use the metadata file, but if this is
         unavailable, we may have to build it from scratch.
-
-        If the cls._select object is set, use it to filter out the
-        unwanted files from the metadata_iter.
         """
-        if rest_time is None:
-            rest_time = cls._restore_time
-
         meta_manager = meta_mgr.get_meta_manager(cls._data_dir, True)
         rorp_iter = meta_manager.get_metas_at_time(rest_time, cls.mirror_base.index)
         if not rorp_iter:
@@ -862,8 +878,12 @@ class RepoShadow(location.LocationShadow):
             log.Log("Mirror metadata not found, reading from directory", log.WARNING)
             rorp_iter = cls._get_rorp_iter_from_rf(cls.root_rf)
 
+        return rorp_iter
+
+    @classmethod
+    def _filter_mirror_rorp_iter(cls, rorp_iter):
         if cls._select:
-            rorp_iter = selection.FilterIter(cls._select, rorp_iter)
+            return selection.FilterIter(cls._select, rorp_iter)
         return rorp_iter
 
     # @API(RepoShadow.set_select, 201)
@@ -914,9 +934,11 @@ class RepoShadow(location.LocationShadow):
         attribute listings.  Thus any diffs we generate will be
         snapshots.
         """
-        mir_iter = cls._subtract_indices(
-            cls.mirror_base.index, cls._get_mirror_rorp_iter()
-        )
+        if cls._restore_source_iter is None:
+            mir_iter = cls._get_mirror_rorp_iter()
+        else:
+            mir_iter = cls._filter_mirror_rorp_iter(cls._restore_source_iter)
+        mir_iter = cls._subtract_indices(cls.mirror_base.index, mir_iter)
         collated = rorpiter.Collate2Iters(mir_iter, target_iter)
         return cls._get_diffs_from_collated(collated)
 
