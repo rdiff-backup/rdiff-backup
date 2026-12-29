@@ -847,7 +847,7 @@ class SetGlobals:
     def set_hardlinks(self):
         generics.set(
             "preserve_hardlinks",
-            self.dest_fsa.hardlinks and self.values.get("hard_links"),
+            self.dest_fsa.hardlinks and self.values.get("hard_links", True),
         )
 
     def set_fsync_directories(self):
