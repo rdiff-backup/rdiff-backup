@@ -328,6 +328,19 @@ In particular, this can happen if rdiff-backup was installed via Fink on a remot
 Fink did this behind the scenes when you set it up.
 Simply add `/sw/bin` to your path manually, or copy rdiff-backup to a directory that is in your `$PATH`.
 
+== How can I be alerted when a scheduled backup fails or stops running?
+
+A cron job that never runs (cron stopped, machine off, a hanging SSH connection) produces no error message at all.
+A heartbeat monitor catches this: the job pings a URL at the start and at the end of each run, and the monitor alerts you when a ping is late or reports a failure.
+Any service that accepts Healthchecks-style ping URLs works, for example https://healthchecks.io/[Healthchecks.io] or https://heartbell.dev/?ref=rdiff-backup-docs[Heartbell]:
+
+----
+0 3 * * * curl -fsS -m 10 --retry 5 -o /dev/null https://hc-ping.com/your-uuid/start; rdiff-backup backup /some/local-dir hostname.net::/whatever/remote-dir; curl -fsS -m 10 --retry 5 -o /dev/null https://hc-ping.com/your-uuid/$?
+----
+
+`/start` marks the run as started and `/$?` sends rdiff-backup's return code: `0` is success, and any other value (see RETURN CODES in the man page, warnings included) is reported as a failure.
+The `;` separators make sure an unreachable monitor never stops the backup.
+
 == What does "`tuple index out of range`" mean?
 
 If you see the error `tuple index out of range` after running a command like: `$ rdiff-backup -l /path/to/backup/rdiff-backup-data/` then the solution is to simply remove the extra "rdiff-backup-data" from the end of the path.
