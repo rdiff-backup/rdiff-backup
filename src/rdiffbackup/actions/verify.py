@@ -91,9 +91,9 @@ class VerifyAction(actions.BaseAction):
 
         self.action_time = self.repo.get_parsed_time(self.values["at"])
         if self.action_time is None:
-            return consts.RET_CODE_ERR
+            return ret_code | consts.RET_CODE_ERR
 
-        return consts.RET_CODE_OK
+        return ret_code
 
     def run(self):
         ret_code = super().run()
