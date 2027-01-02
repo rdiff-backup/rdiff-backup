@@ -7,6 +7,7 @@ import unittest
 
 from testutils import commontest as comtst
 from testutils import fileset
+from rdiffbackup.singletons import consts
 
 TEST_BASE_DIR, TEST_REMOTE1_DIR, _ = comtst.init_test_dirs(__file__)
 
@@ -102,6 +103,74 @@ class ActionVerifyTest(unittest.TestCase):
         )
 
         # all tests were successful
+        self.success = True
+
+    def test_readonly_actions_warn_on_interrupted_backup(self):
+        """Read-only actions must report a failed backup without changing it."""
+        commands = (
+            (b"list", ("increments",)),
+            (b"list", ("increments", "--size")),
+            (b"list", ("files",)),
+            (b"verify", ()),
+        )
+        for action, options in commands:
+            with self.subTest(action=action, options=options, interrupted=False):
+                self.assertEqual(
+                    comtst.rdiff_backup_action(
+                        None, None, self.bak_path, None, (), action, options
+                    ),
+                    consts.RET_CODE_OK,
+                )
+
+        data_dir = os.path.join(self.bak_path, b"rdiff-backup-data")
+        # Recreate the previous session's mirror marker, as would be left
+        # alongside the new one if a backup were interrupted.
+        previous = next(
+            name
+            for name in os.listdir(data_dir)
+            if name.startswith(b"increments.") and name.endswith(b".dir")
+        )
+        marker = previous.replace(b"increments.", b"current_mirror.", 1)
+        marker = marker[:-4] + b".data"
+        with open(os.path.join(data_dir, marker), "xb"):
+            pass
+
+        def snapshot():
+            contents = {}
+            for root, _, files in os.walk(self.bak_path):
+                for filename in files:
+                    path = os.path.join(root, filename)
+                    with open(path, "rb") as fd:
+                        contents[path] = fd.read()
+            return contents
+
+        before = snapshot()
+        for remote in (None, TEST_REMOTE1_DIR):
+            for action, options in commands:
+                with self.subTest(action=action, options=options, remote=remote):
+                    self.assertEqual(
+                        comtst.rdiff_backup_action(
+                            remote, None, self.bak_path, None, (), action, options
+                        ),
+                        consts.RET_CODE_WARN,
+                    )
+        # Compare operates on a read-only repository as well. Test both
+        # local and remote repositories, preserving existing comparison bits.
+        for remote in (None, TEST_REMOTE1_DIR):
+            with self.subTest(action="compare", remote=remote):
+                self.assertTrue(
+                    comtst.rdiff_backup_action(
+                        None,
+                        remote,
+                        self.from2_path,
+                        self.bak_path,
+                        (),
+                        b"compare",
+                        ("--method", "hash"),
+                    )
+                    & consts.RET_CODE_WARN
+                )
+        self.assertEqual(snapshot(), before)
         self.success = True
 
     def tearDown(self):

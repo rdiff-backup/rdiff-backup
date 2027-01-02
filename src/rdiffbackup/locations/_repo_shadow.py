@@ -183,6 +183,15 @@ class RepoShadow(location.LocationShadow):
                 "API >= 201, ignoring".format(lf=cls._lockfile),
                 log.NOTE,
             )
+        # The read-only reporting actions must report an interrupted backup
+        # even if they can still produce results. Restore already refuses a
+        # failed repository, while writable actions handle regression separately.
+        if cls._values.get("action") in ("list", "compare", "verify"):
+            mirror_markers = cls._data_dir.append(b"current_mirror").get_incfiles_list()
+            if len(mirror_markers) > 1:
+                # Preserve the existing warning and selected mirror time.
+                cls.get_mirror_time(must_exist=True)
+                ret_code |= consts.RET_CODE_WARN
         ret_code |= cls._init_owners_mapping()
         if ret_code & consts.RET_CODE_ERR:
             return ret_code
